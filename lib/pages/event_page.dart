@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:nail_management/theme/app_theme.dart';
+import 'package:dropdown_search/dropdown_search.dart';
 
 class EventPage extends StatelessWidget {
   final DateTime selectedDate;
@@ -47,121 +48,6 @@ class EventPage extends StatelessWidget {
         }).toList();
       }
 
-      Future<void> showAddClientDialog() async {
-        final nameController = TextEditingController();
-        final phoneController = TextEditingController();
-        final emailController = TextEditingController();
-        final addressController = TextEditingController();
-        bool isClientLoading = false;
-
-        await showDialog(
-          context: context,
-          builder: (clientCtx) => StatefulBuilder(
-            builder: (context, setClientState) => AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: const Text('Novo Cliente'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Nome *',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.person),
-                      ),
-                      textCapitalization: TextCapitalization.words,
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: phoneController,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Telefone *',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.phone),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'E-mail',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.email_outlined),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: addressController,
-                      decoration: const InputDecoration(
-                        labelText: 'Endereço',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.location_on_outlined),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(clientCtx),
-                  child: const Text('Cancelar'),
-                ),
-                ElevatedButton(
-                  onPressed: isClientLoading
-                      ? null
-                      : () async {
-                          if (nameController.text.trim().isEmpty ||
-                              phoneController.text.trim().isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content:
-                                    Text('Nome e telefone são obrigatórios.'),
-                                backgroundColor: Colors.orange,
-                              ),
-                            );
-                            return;
-                          }
-
-                          setClientState(() => isClientLoading = true);
-
-                          await FirebaseFirestore.instance
-                              .collection('clients')
-                              .add({
-                            'name': nameController.text.trim(),
-                            'phone': phoneController.text.trim(),
-                            'email': emailController.text.trim(),
-                            'address': addressController.text.trim(),
-                            'createdAt': FieldValue.serverTimestamp(),
-                          });
-
-                          setClientState(() => isClientLoading = false);
-                          Navigator.pop(clientCtx);
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('✓ Cliente cadastrado!'),
-                              backgroundColor: Colors.green,
-                            ),
-                          );
-                        },
-                  child: isClientLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Salvar'),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
-
       showDialog(
         context: context,
         builder: (dialogContext) => FutureBuilder(
@@ -198,26 +84,80 @@ class EventPage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: clientController,
-                              decoration: const InputDecoration(
-                                labelText: 'Cliente *',
-                                border: OutlineInputBorder(),
-                                prefixIcon: Icon(Icons.person_outline),
+
+                      FutureBuilder<QuerySnapshot>(
+                        future: FirebaseFirestore.instance.collection('clients').get(),
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState == ConnectionState.waiting) {
+                            return const Center(child: CircularProgressIndicator());
+                          }
+
+                          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: clientController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Cliente *',
+                                      border: OutlineInputBorder(),
+                                      prefixIcon: Icon(Icons.person_outline),
+                                      hintText: 'Nenhum cliente cadastrado',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+
+                          final clients = snapshot.data!.docs.map((doc) {
+                            final data = doc.data() as Map<String, dynamic>;
+                            return {
+                              "id": doc.id,
+                              "name": data["name"] ?? "",
+                            };
+                          }).toList();
+
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: DropdownSearch<String>(
+                                  selectedItem: clientController.text.isNotEmpty
+                                      ? clientController.text
+                                      : null,
+                                  items: clients.map((c) => c["name"] as String).toList(),
+                                  popupProps: const PopupProps.menu(
+                                    showSearchBox: true,
+                                    searchFieldProps: TextFieldProps(
+                                      decoration: InputDecoration(
+                                        labelText: 'Pesquisar cliente...',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                    ),
+                                  ),
+                                  dropdownDecoratorProps: const DropDownDecoratorProps(
+                                    dropdownSearchDecoration: InputDecoration(
+                                      labelText: 'Cliente *',
+                                      border: OutlineInputBorder(),
+                                      prefixIcon: Icon(Icons.person_outline),
+                                    ),
+                                  ),
+                                  onChanged: (value) {
+                                    clientController.text = value ?? '';
+                                  },
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Selecione um cliente';
+                                    }
+                                    return null;
+                                  },
+                                ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            icon: const Icon(Icons.person_add_alt_1, color: Colors.blue),
-                            tooltip: 'Cadastrar novo cliente',
-                            onPressed: showAddClientDialog,
-                          ),
-                        ],
+                            ],
+                          );
+                        },
                       ),
+
                       const SizedBox(height: 16),
                       TextField(
                         controller: notesController,
@@ -339,8 +279,7 @@ class EventPage extends StatelessWidget {
     void showEditEventDialog(BuildContext context, DocumentSnapshot eventDoc) {
       final event = eventDoc.data() as Map<String, dynamic>;
       final notesController = TextEditingController(text: event['notes'] ?? '');
-      final clientController =
-          TextEditingController(text: event['clientName'] ?? '');
+      final clientController = TextEditingController(text: event['clientName'] ?? '');
       TimeOfDay selectedTime = TimeOfDay(
         hour: (event['date'] as Timestamp).toDate().hour,
         minute: (event['date'] as Timestamp).toDate().minute,
@@ -362,119 +301,17 @@ class EventPage extends StatelessWidget {
             }).toList();
       }
 
-      Future<void> showAddClientDialog() async {
-        final nameController = TextEditingController();
-        final phoneController = TextEditingController();
-        final emailController = TextEditingController();
-        final addressController = TextEditingController();
-        bool isClientLoading = false;
+      List<Map<String, dynamic>> clients = [];
 
-        await showDialog(
-          context: context,
-          builder: (clientCtx) => StatefulBuilder(
-            builder: (context, setClientState) => AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: const Text('Novo Cliente'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Nome *',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.person),
-                      ),
-                      textCapitalization: TextCapitalization.words,
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: phoneController,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Telefone *',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.phone),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'E-mail',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.email_outlined),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: addressController,
-                      decoration: const InputDecoration(
-                        labelText: 'Endereço',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.location_on_outlined),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(clientCtx),
-                  child: const Text('Cancelar'),
-                ),
-                ElevatedButton(
-                  onPressed: isClientLoading
-                      ? null
-                      : () async {
-                          if (nameController.text.trim().isEmpty ||
-                              phoneController.text.trim().isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content:
-                                    Text('Nome e telefone são obrigatórios.'),
-                                backgroundColor: Colors.orange,
-                              ),
-                            );
-                            return;
-                          }
+      Future<void> loadClients() async {
+        final query = await FirebaseFirestore.instance
+            .collection('clients')
+            .get();
 
-                          setClientState(() => isClientLoading = true);
-
-                          await FirebaseFirestore.instance
-                              .collection('clients')
-                              .add({
-                            'name': nameController.text.trim(),
-                            'phone': phoneController.text.trim(),
-                            'email': emailController.text.trim(),
-                            'address': addressController.text.trim(),
-                            'createdAt': FieldValue.serverTimestamp(),
-                          });
-
-                          setClientState(() => isClientLoading = false);
-                          Navigator.pop(clientCtx);
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('✓ Cliente cadastrado!'),
-                              backgroundColor: Colors.green,
-                            ),
-                          );
-                        },
-                  child: isClientLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Salvar'),
-                ),
-              ],
-            ),
-          ),
-        );
+        clients = query.docs.map((d) => {
+              "id": d.id,
+              "name": d['name'] ?? 'Sem nome',
+            }).toList();
       }
 
       showDialog(
@@ -512,27 +349,81 @@ class EventPage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: clientController,
-                              decoration: const InputDecoration(
-                                labelText: 'Cliente *',
-                                border: OutlineInputBorder(),
-                                prefixIcon: Icon(Icons.person_outline),
+                      
+                      
+                      FutureBuilder<QuerySnapshot>(
+                        future: FirebaseFirestore.instance.collection('clients').get(),
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState == ConnectionState.waiting) {
+                            return const Center(child: CircularProgressIndicator());
+                          }
+
+                          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: clientController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Cliente *',
+                                      border: OutlineInputBorder(),
+                                      prefixIcon: Icon(Icons.person_outline),
+                                      hintText: 'Nenhum cliente cadastrado',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+
+                          final clients = snapshot.data!.docs.map((doc) {
+                            final data = doc.data() as Map<String, dynamic>;
+                            return {
+                              "id": doc.id,
+                              "name": data["name"] ?? "",
+                            };
+                          }).toList();
+
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: DropdownSearch<String>(
+                                  selectedItem: clientController.text.isNotEmpty
+                                      ? clientController.text
+                                      : null,
+                                  items: clients.map((c) => c["name"] as String).toList(),
+                                  popupProps: const PopupProps.menu(
+                                    showSearchBox: true,
+                                    searchFieldProps: TextFieldProps(
+                                      decoration: InputDecoration(
+                                        labelText: 'Pesquisar cliente...',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                    ),
+                                  ),
+                                  dropdownDecoratorProps: const DropDownDecoratorProps(
+                                    dropdownSearchDecoration: InputDecoration(
+                                      labelText: 'Cliente *',
+                                      border: OutlineInputBorder(),
+                                      prefixIcon: Icon(Icons.person_outline),
+                                    ),
+                                  ),
+                                  onChanged: (value) {
+                                    clientController.text = value ?? '';
+                                  },
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Selecione um cliente';
+                                    }
+                                    return null;
+                                  },
+                                ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            icon: const Icon(Icons.person_add_alt_1,
-                                color: Colors.blue),
-                            tooltip: 'Cadastrar novo cliente',
-                            onPressed: showAddClientDialog,
-                          ),
-                        ],
+                            ],
+                          );
+                        },
                       ),
+
                       const SizedBox(height: 16),
                       TextField(
                         controller: notesController,

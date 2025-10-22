@@ -16,6 +16,7 @@ dependencies:
   path_provider: ^2.0.15
   image_picker: ^0.8.8+1
   firebase_auth: ^6.1.0
+  dropdown_search: ^6.0.2
 
 dev_dependencies:
   flutter_test:

@@ -109,6 +109,9 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Future<void> _loadAgents() async {
     final snapshot = await FirebaseFirestore.instance.collection("agents").get();
+
+    if (!mounted) return;
+
     setState(() {
       agents = snapshot.docs.map((doc) {
         final data = doc.data();
@@ -133,9 +136,10 @@ class _CalendarPageState extends State<CalendarPage> {
       final data = doc.data();
       final date = (data["date"] as Timestamp).toDate();
       final normalizedDate = DateTime(date.year, date.month, date.day);
-
       tempEvents.putIfAbsent(normalizedDate, () => []).add(data);
     }
+
+    if (!mounted) return; // <- adiciona isso aqui também
 
     setState(() => agentEvents = tempEvents);
   }
